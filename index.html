@@ -3162,6 +3162,10 @@ body.rec #recb{opacity:.28;min-width:32px;padding:0 6px;background:rgba(18,30,20
    - 快速結算也照連莊規則算（機率不變：你自摸 20%、三家合計 72%、流局 8%）。
    - 畫面：中間的資訊、每局開始的訊息、每局結束的卡片、結算表都會寫「連莊」和連了幾次。
    - 回傳值多了：局數（實際打了幾局，和 rounds 一樣）、連莊（這一將連莊幾次）、一將打完（四個人都當過莊）、到時間（打到最多局數）。
+   2026-12-05（遊戲 v2.1.2）修正：
+   - 每開新的一局（連莊、換莊、流局後）都清空四家的牌池、上一張打出的牌、電腦的台詞狀態（v2.1.1 加連莊時不小心讓這段沒有執行，牌池一直累積）。
+   - 新參數 牌池張數（預設 12）：一家的牌池超過這個張數就照比例縮小，留在自己的範圍內，不會蓋到別家的牌。
+   - 快速結算不畫牌池，不受影響。
    外包原始檔在開發包「外包原始檔/麻將_v1.0.0」。外包若再出新版，先把這段告訴外包，不能整段覆蓋。 */
 /* 政大 RPG・簡化麻將小遊戲插件 v1.0.0（可以單獨運作，不依賴遊戲本體）
    規則（簡化版）：只用萬子、筒子，1～9 各 4 張共 72 張；4 人（你＋3 個電腦）。
@@ -3319,9 +3323,9 @@ body.rec #recb{opacity:.28;min-width:32px;padding:0 6px;background:rgba(18,30,20
 .mj-name canvas{height:18px;width:auto;image-rendering:pixelated}
 .mj-backs{display:flex;gap:1px;height:14px}
 .mj-backs .mj-tc{height:14px;width:auto}
-.mj-disc{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;max-width:calc(var(--mw,18px) * 6 + 10px)}
-.mj-s0 .mj-disc{max-width:calc(var(--mw,18px) * 12 + 22px)}
-.mj-disc .mj-tc{width:var(--mw,18px);height:auto;display:block}
+.mj-disc{display:flex;flex-wrap:wrap;gap:calc(2px * var(--mk,1));justify-content:center;max-width:calc(var(--mw,18px) * 6 + 12px)}
+.mj-s0 .mj-disc{max-width:calc(var(--mw,18px) * 12 + 24px)}
+.mj-disc .mj-tc{width:calc(var(--mw,18px) * var(--mk,1));height:auto;display:block}
 .mj-disc .mj-last{outline:2px solid #ffd84a;outline-offset:1px;animation:mj-pop .25s}
 @keyframes mj-pop{from{transform:scale(1.5)}}
 .mj-mid{grid-area:mid;align-self:center;justify-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;background:rgba(18,30,20,.55);border:2px solid #1b3d20;border-radius:8px;padding:6px 8px;color:#f4f1e6;font-size:12px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -3398,6 +3402,7 @@ body.rec #recb{opacity:.28;min-width:32px;padding:0 6px;background:rgba(18,30,20
     const ROUNDS = Math.max(1, Math.round(Number(opt.局數 ?? 4)));
     const STREAK = !!opt.連莊;                               // v2.1.1 工程師加：連莊（ROUNDS 變成「換幾次莊」）
     const MAXR = Number(opt.最多局數) >= 1 ? Math.round(Number(opt.最多局數)) : Infinity;   // v2.1.1 工程師加：最多打幾局
+    const DISC_FIT = Number(opt.牌池張數) >= 1 ? Number(opt.牌池張數) : 12;   // v2.1.2 工程師加：一家牌池正常大小放得下幾張（別家 2 排×6、你 1 排×12），超過就縮小
     const rng = typeof opt.rng === 'function' ? opt.rng : Math.random;
     const speed = Math.max(0.05, Number(opt.速度 ?? 1));
     const skill = Math.min(1, Math.max(0, Number(opt.電腦程度 ?? 0.85)));
@@ -3485,6 +3490,7 @@ body.rec #recb{opacity:.28;min-width:32px;padding:0 6px;background:rgba(18,30,20
           if (d.childElementCount !== G.disc[s].length) {
             d.innerHTML = '';
             G.disc[s].forEach((t, i) => { const im = tileImg(t, 'S'); im.title = tName(t); d.appendChild(im); });
+            d.style.setProperty('--mk', String(Math.min(1, DISC_FIT / Math.max(1, G.disc[s].length))));   // v2.1.2：超過放得下的張數就縮小
           }
           d.querySelectorAll('.mj-last').forEach(e => e.classList.remove('mj-last'));
           if (G.last && G.last.s === s && d.lastChild) d.lastChild.classList.add('mj-last');
@@ -3595,7 +3601,8 @@ body.rec #recb{opacity:.28;min-width:32px;padding:0 6px;background:rgba(18,30,20
         const alive = () => tok === token && !finished;
         G.wall = []; for (let t = 0; t < 18; t++) for (let k = 0; k < 4; k++) G.wall.push(t);
         for (let i = G.wall.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [G.wall[i], G.wall[j]] = [G.wall[j], G.wall[i]]; }
-        if (!STREAK) G.dealer = G.round % 4; G.hands = [[], [], [], []];   // v2.1.1：連莊時莊家由 nextDealer 決定 G.disc = [[], [], [], []]; G.last = null; G.said = [false, false, false, false]; G.step = 0; G.lastTalk = -9;
+        if (!STREAK) G.dealer = G.round % 4;   // v2.1.1：連莊時莊家由 nextDealer 決定
+        G.hands = [[], [], [], []]; G.disc = [[], [], [], []]; G.last = null; G.said = [false, false, false, false]; G.step = 0; G.lastTalk = -9;   // v2.1.2：每一局（連莊、換莊、流局後）都清空四家的牌池
         for (let k = 0; k < N; k++) for (let s = 0; s < 4; s++) G.hands[(G.dealer + s) % 4].push(G.wall.pop());
         G.hands.forEach(sortHand);
         G.turn = G.dealer; sel = -1; hintIdx = -1;
@@ -3812,7 +3819,7 @@ body.rec #recb{opacity:.28;min-width:32px;padding:0 6px;background:rgba(18,30,20
     });
   }
 
-  window.NCCUMahjong = { open, version: VERSION, 修改: 'v2.1.1 工程師加連莊', _rules: { shanten, decompose } };
+  window.NCCUMahjong = { open, version: VERSION, 修改: 'v2.1.1 工程師加連莊；v2.1.2 每局清空牌池、牌池縮小', _rules: { shanten, decompose } };
 })();
 /* ===== NCCU MAHJONG PLUGIN END ===== */
 </script>
@@ -3834,6 +3841,7 @@ body.rec #recb{opacity:.28;min-width:32px;padding:0 6px;background:rgba(18,30,20
    - 找上門事件可以加「手機: true／false」：手機訊息類的事件不把角色畫在主角旁邊（不寫就看台詞有沒有提到手機、訊息）。
    - 觸發方式還有「碰撞」（撞到路上的學生）、「做完事後」（地點寫建築，例如「中正圖書館（自習結束時）」）。
    - 長度可以寫時間（「3 小時」「90 分鐘」）；結果可以寫「隨機一科期末 −20」、「學生證 +1」（計數，名稱要在 EVENT_RULE.計數）。
+   - 結果可以寫「算一餐」（v2.1.2，約吃飯這類事件）：事件發生在午餐或晚餐時段內（HUNGER.餐），就算吃過那一餐（不算錯過、解除餓到沒力；不另外加正餐體力、沒有吃飽加成）；時段外沒有作用。
    - 換地方的事件可以加「過場文字」「回到」（照選項寫「A：……」）：選了那個選項，畫面淡黑、顯示過場文字、扣掉事件的時間，回到校門口／四維堂（或寫「不移動」）。
    - 「呈現」（v1.5.1，照選項寫「A：淡黑／B：對話框」）：淡黑＝畫面淡黑、顯示過場文字、扣時間、淡回來；對話框＝不淡黑，對話框多一句過場文字。
      沒寫就自動判斷：花時間的選項淡黑（沒有過場文字就只淡黑一下）；不花時間但有過場文字的用對話框；都沒有就直接關掉。
@@ -3872,7 +3880,7 @@ window.NCCUContent = {
     { 事件名稱: '學長約吃飯', 觸發方式: '找上門', 地點: '任何地點', 時段: '任何時段', 長度: '長', 角色: '學長',
       台詞: '「欸 {名字}，走，吃飯！我請客。」',
       選項: 'A：去／B：下次吧',
-      結果: 'A：體力 +25、旗標：見過學長／B：無',
+      結果: 'A：體力 +25、旗標：見過學長、算一餐／B：無',
       過場文字: 'A：學長帶你走到指南路上的小館子，點了一桌菜，邊吃邊聽他講當年的期末傳說。', 回到: 'A：校門口', 呈現: 'A：淡黑',
       備註: '需要旗標：見過學長', 撰寫人: '範例' },
     { 事件名稱: '社團招生', 觸發方式: '找上門', 地點: '任何地點', 時段: '任何時段', 長度: '短', 角色: '',
@@ -3904,7 +3912,7 @@ window.NCCUContent = {
     { 事件名稱: '被同學約吃飯', 觸發方式: '找上門', 地點: '任何地點', 時段: '任何時段', 長度: '長', 角色: '',
       台詞: '同學從後面拍你：「欸，要不要一起去集英樓吃飯？」',
       選項: 'A：好啊／B：我等一下有事',
-      結果: 'A：金錢 −80、體力 +20（聊了一整頓飯）／B：無',
+      結果: 'A：金錢 −80、體力 +20（聊了一整頓飯）、算一餐／B：無',
       過場文字: 'A：你們在集英樓找了個位子，一頓飯從期末考聊到暑假要去哪裡。', 回到: 'A：四維堂', 呈現: 'A：淡黑',
       備註: '需要：金錢 ≥ 80', 撰寫人: '劇情組・前輩擴寫' },
     { 事件名稱: '逛街', 觸發方式: '找上門', 地點: '任何地點', 時段: '任何時段', 長度: '長', 角色: '',
@@ -3991,6 +3999,8 @@ window.NCCUContent = {
 
   /* ───────── 更新紀錄：標題畫面點版本號打開。最新的放最上面，每個版本一筆；v0.x 預設收起來 ───────── */
   CHANGELOG: [
+    { 版本: 'v2.1.3', 日期: '12/11', 內容: ['電腦上走路的時候，畫面不會一頓一頓的了'] },
+    { 版本: 'v2.1.2', 日期: '12/5', 內容: ['跟別人去吃飯也算吃過一餐了', '修正麻將連莊時牌池沒有清空'] },
     { 版本: 'v2.1.1', 日期: '12/4', 內容: ['正式版！', '麻將有連莊了；沒課的時候可以去體育館投籃', '可以開全螢幕（電腦、Android）；平板上的小遊戲變大了', '☰ 可以看製作團隊'] },
     { 版本: 'v1.6.1', 日期: '12/4', 內容: ['不同難度的體力和讀書效率不一樣了', '結局會依難度和成績說不同的話', '火鍋變成一頓抵兩餐；麻將可以一將一將打'] },
     { 版本: 'v1.5.1', 日期: '12/4', 內容: ['深夜麻將多了開場，先問你要不要坐下來', '事件選完會看到發生了什麼', '☰ 選單固定在右上角，也可以往下捲'] },
@@ -4258,7 +4268,7 @@ const TITLE = {                          // 標題畫面
   起點: [23, 19],                         // 主角一開始站的格子（扇形廣場旁）；之後在整個校園隨意走
   畫面寬格數: 18,                         // 標題畫面看得到幾格寬（遊戲中約 10 格）；數字越大越遠
   時間: [17, 40],                         // 標題畫面固定的時間（傍晚）
-  版本: 'v2.1.1',                         // 標題畫面右下角；之後改版只改這裡。點它打開更新紀錄（內容包 CHANGELOG）
+  版本: 'v2.1.3',                         // 標題畫面右下角；之後改版只改這裡。點它打開更新紀錄（內容包 CHANGELOG）
   更新紀錄: { 標題: '更新紀錄', 更早: '更早的版本', 關閉: '關閉', 收起: /^v0\./ },   // v1.2.1：收起：符合的版本預設收在「更早的版本」裡
   註明: '由 Claude（Anthropic）協助開發'     // 接在版本後面：「v1.0・由 Claude（Anthropic）協助開發」
 };
@@ -4266,7 +4276,8 @@ const VIEW = {                           // 遊戲中的畫面：至少看得到
   最少寬格數: 10.5,
   最少高格數: 7.5,
   大螢幕寬度: 1000,                      // 橫的而且畫面寬度（CSS 像素）到這麼寬，就算電腦／大螢幕
-  大螢幕最少高格數: 11                   // 電腦、大螢幕上下至少看得到幾格（只取整數倍，所以實際會再多一點）
+  大螢幕最少高格數: 11,                  // 電腦、大螢幕上下至少看得到幾格（只取整數倍，所以實際會再多一點）
+  平滑移動: true                         // v2.1.3：畫布用螢幕的實際像素，移動照實際距離畫（不會 1、1、1、2 這樣跳）；false＝舊畫法（對齊遊戲像素）
 };
 
 /* ───────── 提示卡 ───────── */
@@ -4801,6 +4812,7 @@ const NIGHT = {
   麻將插件: {                   // v1.4.1：傳給插件的參數
     手牌: 7, 底注: 50, 局數: 4,   // v2.1.1：連莊時「局數」＝換幾次莊（4＝四個人都當過一次莊才算一將），也是體力比例的基準
     連莊: true,                     // v2.1.1：莊家胡牌或流局時連莊（false＝照局數打、莊家輪流，舊規則）
+    牌池張數: 12,                   // v2.1.2：一家打出的牌超過這麼多張就縮小（別家 2 排×6、你 1 排×12 剛好放得下）
     對手: ['學長', '阿哲', '小安'],   // 依序坐在你的右手邊、對面、左手邊
     標題: '巷子二樓・深夜麻將',
     離開確認: '確定要離開嗎？已經打完的局照算。',
@@ -6291,7 +6303,7 @@ const buildSigns = () => SHOPS.map((s, i) => {
   signsEl.appendChild(e); return e;
 });
 function updateSigns() {
-  const oy = -NORTH * T - camY, cr = cv.getBoundingClientRect(), sr = signsEl.getBoundingClientRect(), k = cr.width / cv.width;
+  const oy = -NORTH * T - camY, cr = cv.getBoundingClientRect(), sr = signsEl.getBoundingClientRect(), k = cr.width / VW;
   if (!signEls) signEls = buildSigns();
   const show = !scene && k * 7 >= 11 && oy + NORTH * T > 0;         // too far out → signs too small for the 12px pixel font
   signsEl.style.display = show ? '' : 'none';
@@ -6449,6 +6461,8 @@ function checkPlace() {
 }
 let atFit = false, held = null, target = null, showGrid = false, zoom = 0, s = 3, camX = 0, camY = 0, dlgOpen = false;
 
+let VW = 1, VH = 1, PXK = 1;                      // v2.1.3：看得到的遊戲像素寬高、一個遊戲像素＝幾個畫布像素
+const snap = v => Math.round(v * PXK) / PXK;     // v2.1.3：對齊到畫布像素（平滑移動關掉時＝對齊到遊戲像素，跟以前一樣）
 function layout() {
   const r = screen.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   const big = r.width >= VIEW.大螢幕寬度 && r.width > r.height;   // 電腦、大螢幕：上下至少 VIEW.大螢幕最少高格數 格（往下取整數倍，保證看得到）
@@ -6461,8 +6475,10 @@ function layout() {
   else if (base + zoom < lowest) { zoom = lowest - 1 - base; s = sFit; } else s = base + zoom;
   document.getElementById('zo').disabled = atFit = !titleMode && s === sFit;
   const w = Math.ceil(r.width * dpr / s), h = Math.ceil(r.height * dpr / s);
-  cv.width = w; cv.height = h;
+  VW = w; VH = h; PXK = VIEW.平滑移動 === false ? 1 : s;   // v2.1.3：VW×VH＝看得到幾個遊戲像素；PXK＝一個遊戲像素畫成幾個畫布像素
+  cv.width = Math.round(w * PXK); cv.height = Math.round(h * PXK);
   cv.style.width = (w * s / dpr) + 'px'; cv.style.height = (h * s / dpr) + 'px';
+  ctx.setTransform(PXK, 0, 0, PXK, 0, 0);
   ctx.imageSmoothingEnabled = false;
   viewEl.textContent = `畫面 ${(w / T).toFixed(1)}×${(h / T).toFixed(1)} 格`;
 }
@@ -6632,7 +6648,7 @@ const OUTER = (() => {
   return { c, top, wins };
 })();
 function drawOuterLights(dark) {
-  const share = litShare('dorm', clock.min), W = cv.width, H = cv.height;
+  const share = litShare('dorm', clock.min), W = VW, H = VH;
   ctx.globalCompositeOperation = 'lighter';
   ctx.fillStyle = `rgba(255,214,140,${.7 * dark})`;
   OUTER.wins.forEach(([x, y, w, h, t]) => {
@@ -6867,7 +6883,7 @@ function npcUpdate(dt) {
     npcSpawn(trip, live < plan.n * .4);
   }
   if (live > plan.n + 6) {
-    const off = NPC.list.find(n => n.state === 'walk' && (n.x * T - camX < -2 * T || n.x * T - camX > cv.width + 2 * T || n.y * T - camY < -2 * T || n.y * T - camY > cv.height + 2 * T));
+    const off = NPC.list.find(n => n.state === 'walk' && (n.x * T - camX < -2 * T || n.x * T - camX > VW + 2 * T || n.y * T - camY < -2 * T || n.y * T - camY > VH + 2 * T));
     if (off) off.state = 'gone';
   }
   for (const n of NPC.list) {
@@ -6998,7 +7014,7 @@ function drawBus() {
   return BUS.list.map(b => {
     const { x, y, ang } = busPos(b);
     return { base: y + 15, draw: () => {
-      ctx.save(); ctx.translate(Math.round(x - camX), Math.round(y - camY)); ctx.rotate(ang + Math.PI / 2);
+      ctx.save(); ctx.translate(snap(x - camX), snap(y - camY)); ctx.rotate(ang + Math.PI / 2);
       ctx.globalAlpha = b.alpha; ctx.imageSmoothingEnabled = false; ctx.drawImage(BUS_SPR, -7, -15); ctx.restore(); ctx.globalAlpha = 1;
     } };
   });
@@ -7222,13 +7238,13 @@ async function rideBus(bus) {
   await GAME.say('（你搭同一班公車，回到了原本的站牌。）');
 }
 function draw(now, withPlayer = true) {
-  const W = cv.width, H = cv.height;
+  const W = VW, H = VH;
   const ppx = P.x * T + (P.moving ? DIR[P.dir][0] * P.prog : 0);
   const ppy = P.y * T + (P.moving ? DIR[P.dir][1] * P.prog : 0);
   if (scene) { drawRoom(now, W, H, ppx, ppy, withPlayer); return; }
   waterFrame = Math.floor(now / 600) % 3;
   const want = camFor(curArea, ppx, ppy, W, H);
-  camX = Math.round(want[0]); camY = Math.round(want[1]);
+  camX = snap(want[0]); camY = snap(want[1]);   // v2.1.3：對齊到畫布像素
   ctx.fillStyle = '#24502a'; ctx.fillRect(0, 0, W, H);
   const x0 = Math.floor(camX / T), y0 = Math.floor(camY / T);
   ctx.drawImage(OUTER.c, -OX - camX, -OY - camY);
@@ -7252,7 +7268,7 @@ function draw(now, withPlayer = true) {
     const nx = n.x * T + (n.moving ? DIR[n.dir][0] * n.prog : 0), ny = n.y * T + (n.moving ? DIR[n.dir][1] * n.prog : 0);
     if (nx - camX < -T || nx - camX > W + T || ny - camY < -T || ny - camY > H + T) return;
     items.push({ base: ny + T, draw: () => {
-      const sx = Math.round(nx - camX), sy = Math.round(ny - camY) - 2;
+      const sx = snap(nx - camX), sy = snap(ny - camY) - 2;
       ctx.globalAlpha = Math.max(0, Math.min(1, n.alpha));
       ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(sx + 4, sy + 14, 8, 2); ctx.fillRect(sx + 3, sy + 15, 10, 1);
       ctx.drawImage(n.fr[n.dir][n.moving && n.prog < T / 2 ? (n.step % 2 ? 1 : 2) : 0], sx, sy);
@@ -7263,7 +7279,7 @@ function draw(now, withPlayer = true) {
   items.push(...eventDrawItems());
   items.sort((a, b) => a.base - b.base);
   items.forEach(it => { if (it.base <= ppy + T) it.draw(); });
-  lastSX = Math.round(ppx - camX); lastSY = Math.round(ppy - camY) - 2;
+  lastSX = snap(ppx - camX); lastSY = snap(ppy - camY) - 2;
   if (withPlayer) drawPlayer(lastSX, lastSY);
   items.forEach(it => { if (it.base > ppy + T) it.draw(); });
   const tint = skyTint(clock.min);
@@ -7302,7 +7318,7 @@ function draw(now, withPlayer = true) {
 // a room: centred when smaller than the screen, otherwise follows the player inside its walls
 function drawRoom(now, W, H, ppx, ppy, withPlayer) {
   const rw = scene.w * T, rh = scene.h * T;
-  const fit = (p, view, size) => size <= view ? Math.round((size - view) / 2) : Math.round(Math.min(size - view, Math.max(0, p + T / 2 - view / 2)));
+  const fit = (p, view, size) => size <= view ? Math.round((size - view) / 2) : snap(Math.min(size - view, Math.max(0, p + T / 2 - view / 2)));
   camX = fit(ppx, W, rw); camY = fit(ppy, H, rh);
   ctx.fillStyle = '#16161c'; ctx.fillRect(0, 0, W, H);
   ctx.drawImage(scene.canvas, -camX, -camY);
@@ -7315,7 +7331,7 @@ function drawRoom(now, W, H, ppx, ppy, withPlayer) {
     ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 1;
     ctx.strokeRect(target.x * T - camX + 1.5, target.y * T - camY + 1.5, T - 3, T - 3);
   }
-  lastSX = Math.round(ppx - camX); lastSY = Math.round(ppy - camY) - 2;
+  lastSX = snap(ppx - camX); lastSY = snap(ppy - camY) - 2;
   if (withPlayer) drawPlayer(lastSX, lastSY);
 }
 let lastSX = 0, lastSY = 0;
@@ -7938,6 +7954,7 @@ function parseEffects(str, ev, problems) {              // 結果（指南第四
     if ((m = /^旗標\s*[：:]\s*(\S+)$/.exec(item))) out.push({ 類型: '旗標', 名稱: m[1] });
     else if ((m = /^取消旗標\s*[：:]\s*(\S+)$/.exec(item))) out.push({ 類型: '取消旗標', 名稱: m[1] });
     else if (/^開始打工小遊戲$/.test(item)) out.push({ 類型: '打工' });
+    else if (/^算一餐$/.test(item)) out.push({ 類型: '算一餐' });                                     // v2.1.2：在午餐、晚餐時段內＝吃過那一餐
     else if (/^時間\s*[+＋]/.test(item)) problems.push(`「${ev}」：結果不寫時間（改用「長度」），「${item}」不算`);
     else if ((m = /^隨機一科期末\s*([+＋\-−－–])\s*(\d+)\s*分?$/.exec(item))) out.push({ 類型: '期末扣分', 數字: NUM(m[1] + m[2]) });   // 第 16 輪
     else if ((m = /^(\S+?)\s*([+＋\-−－–])\s*(\d+)$/.exec(item)) && EVENT_RULE.計數.includes(m[1])) out.push({ 類型: '計數', 名稱: m[1], 數字: NUM(m[2] + m[3]) });
@@ -8199,6 +8216,7 @@ async function evApply(effs, e = {}, noNotes = false) {                         
         (GAME.flags.期末扣分 || (GAME.flags.期末扣分 = [])).push({ 科目: k, 分: f.數字, 原因: why, 天: clock.day });
         logMsg(`${k} 期末 ${f.數字 > 0 ? '+' : '−'}${Math.abs(f.數字)}（${why}）`, '提醒'); }
     }
+    else if (f.類型 === '算一餐') hungerEventMeal();                     // v2.1.2：約吃飯的事件
     else if (f.類型 === '最低準備度') { const ks = Object.keys(course.準備度); if (ks.length) { const k = ks.reduce((a, b) => course.準備度[b] < course.準備度[a] ? b : a); GAME.prep.add(k, f.數字); } }
   }
   return after;
@@ -8604,7 +8622,7 @@ function eventDrawItems() {                             // 給 draw() 照列排�
     if (!w.fr && window.NCCUSprites) { try { w.fr = NCCUSprites.frames(w.名); } catch (e) { w.fr = false; } }
     if (!w.fr) return;
     const nx = w.x * T + (w.moving ? DIR[w.dir][0] * w.prog : 0), ny = w.y * T + (w.moving ? DIR[w.dir][1] * w.prog : 0);
-    items.push({ base: ny + T, draw: () => { const sx = Math.round(nx - camX), sy = Math.round(ny - camY) - 2; sh(sx, sy); ctx.drawImage(w.fr[w.dir][w.moving && w.prog < T / 2 ? (w.step % 2 ? 1 : 2) : 0], sx, sy); } });
+    items.push({ base: ny + T, draw: () => { const sx = snap(nx - camX), sy = snap(ny - camY) - 2; sh(sx, sy); ctx.drawImage(w.fr[w.dir][w.moving && w.prog < T / 2 ? (w.step % 2 ? 1 : 2) : 0], sx, sy); } });
   });
   for (const [名, s] of Object.entries(EVENT_SPOTS)) {
     if (!s.格 || s.圖 !== '烏龜' || !EVENTS_C.some(e => e.方式 === '地點' && e.地點 === 名 && !evDone()[e.名稱])) continue;
@@ -9540,7 +9558,8 @@ async function mahjongPlugin() {                         // v1.4.1：簡化麻�
           container: mgHost('NCCUMahjong'), stats: { 體力: stats['體力'], 智力: stats['智力'], 金錢: stats['金錢'] },   // v2.1.1：平板放大
           手牌: M.手牌, 底注: M.底注, 局數: M.局數, 對手: M.對手.map(n => ({ 名字: n })), 主角圖: FR.down[0] || null,
           標題: M.標題, first: !F.玩過麻將, 離開確認: M.離開確認,
-          連莊: M.連莊 !== false, 最多局數: Math.max(1, Math.ceil(mjDawn() / per))   // v2.1.1：06:00 前還能開幾局（最後一局會打完）
+          連莊: M.連莊 !== false, 最多局數: Math.max(1, Math.ceil(mjDawn() / per)),   // v2.1.1：06:00 前還能開幾局（最後一局會打完）
+          牌池張數: M.牌池張數                                                  // v2.1.2
         });
       } catch (e) { console.error('麻將插件出錯', e); r = null; }
       pluginOpen = false; held = null; cue('麻將結束');
@@ -10090,9 +10109,23 @@ function hungerAte(it) {
   F.上一餐 = clock.day * 1440 + clock.min;
   F.吃飽時段 = F.吃飽時段 || {};
   for (const w of HUNGER.吃飽) if (clock.min >= hm2min(w.從) && clock.min < hm2min(w.到)) w.時段.forEach(t => { const k = clock.day + t; if (!(k in F.吃飽時段)) F.吃飽時段[k] = 0; });   // 0＝還沒用
+  hungerFed();
+  if (it.抵餐 >= 2) F.抵一餐 = true;                                       // v1.6.1：火鍋：下一次錯過一餐不算（用過就清掉）
+}
+function hungerFed() {                            // 吃到一餐：解除餓到沒力、連續錯過歸零
+  const F = GAME.flags;
   if (F.餓到沒力) logMsg('吃飽了，力氣回來了。');
   F.連續錯過餐 = 0; delete F.餓到沒力;
-  if (it.抵餐 >= 2) F.抵一餐 = true;                                       // v1.6.1：火鍋：下一次錯過一餐不算（用過就清掉）
+}
+function hungerEventMeal() {                      // v2.1.2：事件結果「算一餐」：現在在 HUNGER.餐 的某一餐時段內 → 記成吃過正餐（不加正餐體力、沒有吃飽加成）；時段外沒有作用
+  if (!HUNGER.啟用) return false;
+  const m = HUNGER.餐.find(w => clock.min >= hm2min(w.從) && clock.min < hm2min(w.截止));
+  if (!m) return false;
+  const F = GAME.flags;
+  F.上一餐 = clock.day * 1440 + clock.min;
+  F.事件算一餐 = (F.事件算一餐 || 0) + 1;
+  hungerFed();
+  return true;
 }
 function hungerCheck() {                          // 時間每次前進都檢查：過了截止還沒吃 → 錯過一餐
   if (!HUNGER.啟用 || titleMode || !course.難度) return;
@@ -10163,7 +10196,7 @@ function toastEnd(d) {                                  // 時間到：收著的
 }
 function placeToasts() {                         // 不擋主角、不擋時鐘：右下 → 左下 → 右上（HUD 下面）；對話框開著時移到對話框上面
   if (!toastEl.children.length) return;
-  const sr = screen.getBoundingClientRect(), cr = cv.getBoundingClientRect(), k = cr.width / cv.width;
+  const sr = screen.getBoundingClientRect(), cr = cv.getBoundingClientRect(), k = cr.width / VW;
   const hero = { left: cr.left + lastSX * k - 6, top: cr.top + lastSY * k - 6, right: cr.left + (lastSX + T) * k + 6, bottom: cr.top + (lastSY + T) * k + 6 };
   const clockR = document.getElementById('clock').getBoundingClientRect(), hudR = document.getElementById('hud').getBoundingClientRect();
   const bottom = dlgOpen ? Math.max(14, sr.bottom - dlg.getBoundingClientRect().top + 8) : 14;
@@ -11119,7 +11152,7 @@ function endTouch(e) {
   if (touch.drag) { held = null; stick.classList.remove('on'); knob.style.transform = ''; }
   else if (e.type === 'pointerup') {
     const r = cv.getBoundingClientRect();
-    const lx = (e.clientX - r.left) * cv.width / r.width + camX, ly = (e.clientY - r.top) * cv.height / r.height + camY;
+    const lx = (e.clientX - r.left) * VW / r.width + camX, ly = (e.clientY - r.top) * VH / r.height + camY;
     const tx = Math.floor(lx / T), ty = Math.floor(ly / T);
     if (tx === P.x && ty === P.y && !P.moving) { if (course.難度) openStatus(); else interact(); }
     else if (inScene(tx, ty) || northKey(tx, ty)) { goTo(tx, ty); hideHint(); }
